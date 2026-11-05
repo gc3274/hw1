@@ -27,6 +27,14 @@ describe("the prompt pieces migration", () => {
     expect(code).toContain(`check (name ~ '${PIECE_NAME_RE.source}' and name <> '${TOPIC_PIECE}')`);
   });
 
+  it("seeds only the first time, so a re-run never brings back what an admin deleted", () => {
+    const seeds = code.slice(code.indexOf("do $$"));
+    expect(seeds.indexOf("if exists (select 1 from public.prompt_pieces) then")).toBeGreaterThan(-1);
+    expect(seeds.indexOf("if exists (select 1 from public.prompt_pieces) then")).toBeLessThan(
+      seeds.indexOf("insert into public.prompt_pieces"),
+    );
+  });
+
   it("never overwrites a piece or a chain an admin already has", () => {
     expect(code).toContain("on conflict (name) do nothing;");
     expect(code.match(/on conflict \(slug\) do nothing/g)).toHaveLength(2);

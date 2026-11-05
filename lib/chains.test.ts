@@ -248,6 +248,19 @@ describe("validateChain with prompt pieces", () => {
     ]);
   });
 
+  it("still refuses a piece inside a piece when the step uses the inner one too", () => {
+    const pieces = new Map([
+      ["prompt_a", "X {{prompt_b}}"],
+      ["prompt_b", "Y"],
+    ]);
+    expect(roastWith("{{critics}} {{prompt_a}} {{prompt_b}}", pieces)).toEqual([
+      "A prompt piece in Step 1 uses {{prompt_b}}, but pieces can't use other pieces.",
+    ]);
+    expect(roastWith("{{critics}} {{prompt_a}} {{prompt_topic}}", new Map([["prompt_a", "{{prompt_topic}}"]]))).toEqual([
+      "A prompt piece in Step 1 uses {{prompt_topic}}, but pieces can't use other pieces.",
+    ]);
+  });
+
   it("catches {{previous}} that a piece brings into step 1", () => {
     const pieces = new Map([["prompt_more", "Earlier: {{previous}}"]]);
     expect(roastWith("{{critics}} {{prompt_more}}", pieces)).toEqual([

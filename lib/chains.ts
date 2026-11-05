@@ -287,18 +287,22 @@ export function validateChain(chain: Chain, pieces: PromptPieces = new Map()): s
       ...placeholdersIn(expandPieces(step.systemPrompt, pieces, null)),
       ...placeholdersIn(expandPieces(step.userPrompt, pieces, null)),
     ]);
+    const nested = new Set<string>();
     for (const key of own) {
-      if (isPieceName(key) && key !== TOPIC_PIECE && !pieces.has(key)) {
+      if (!isPieceName(key) || key === TOPIC_PIECE) continue;
+      const body = pieces.get(key);
+      if (body === undefined) {
         problems.push(`${label} uses {{${key}}}, but there's no prompt piece by that name.`);
+        continue;
       }
+      // Read from the piece itself, so it counts even when the step also uses the inner one
+      for (const inner of placeholdersIn(body)) if (isPieceName(inner)) nested.add(inner);
+    }
+    for (const key of nested) {
+      problems.push(`A prompt piece in ${label} uses {{${key}}}, but pieces can't use other pieces.`);
     }
     for (const key of used) {
-      if (isPieceName(key)) {
-        // Still there after writing the pieces out: one came from inside a piece
-        if (!own.has(key)) problems.push(`A prompt piece in ${label} uses {{${key}}}, but pieces can't use other pieces.`);
-      } else if (!isPlaceholder(key)) {
-        problems.push(`${label} uses an unknown placeholder {{${key}}}.`);
-      }
+      if (!isPieceName(key) && !isPlaceholder(key)) problems.push(`${label} uses an unknown placeholder {{${key}}}.`);
     }
     if (i === 0 && used.has("previous")) {
       problems.push(`${label} uses {{previous}}, but no step runs before it.`);
