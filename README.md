@@ -79,7 +79,8 @@ Run the migrations in `supabase/migrations/` in this order. Paste each whole fil
 3. `20261015120000_roast_mode.sql`: `critics`, `images.topic`, and `captions.critic_id`, `rating` and `tip`
 4. `20261021120000_superadmin.sql`: `profiles.is_superadmin`, column-level insert/update grants on `profiles`, and a guard trigger on the flag
 5. `20261028120000_prompt_chains_and_observability.sql`: LLM providers and models, prompt chains with their steps and mix, terms, example reviews, `generation_requests`, `llm_responses`, the sign-up lists and the hook that checks them. Its seeds only run the first time. Run it before deploying the code that uses it, then once more after: the copy of `generation_attempts` picks up the runs the old deploy logged in between
-6. `20261104120000_editable_chains_limits_costs.sql`: the default chain (`prompt_chains.is_default`), a deferrable step order and the functions the admin area uses to edit chains, `generation_settings` (the limits), model prices, and tokens and cost on `llm_responses`. Run it before deploying the code that uses it
+6. `20261104120000_editable_chains_limits_costs.sql`: a deferrable step order and the functions that edit chains, `generation_settings` (the limits), model prices, and tokens and cost on `llm_responses`. Its `prompt_chains.is_default` column is no longer read. Run it before deploying the code that uses it
+7. `20261106120000_prompt_pieces_active_chains.sql`: `prompt_pieces`, seeded with the app's own prompt wording, and two inactive chains that start by identifying the photo. Run it before deploying the code that uses it
 
 Each file can be re-run on its own, but re-running an older file resets grants that a later file added. **After re-running any file, re-run every later file, in order.** The two cases that bite:
 
@@ -257,16 +258,19 @@ commit;
 
 ## Prompt chains and logs
 
-Every roast run picks a prompt chain by the weights in `prompt_chain_mix` and runs its steps in order (`lib/chains.ts`). The admin area edits the chains and their steps, and the next run uses the edit: nothing is cached. Two chains are seeded:
+Every roast run picks a prompt chain by the shares in `prompt_chain_mix` and runs its steps in order (`lib/chains.ts`). A chain with a share above 0 is **active**; the others are inactive. The [prompt chain tool](https://github.com/gc3274/prompt-chains) edits the chains, their steps, the mix and the prompt pieces, and the next run uses the edit: nothing is cached. The seeded chains:
 
-- **One pass** (100%): one call, photo in, every critic's review out. It renders exactly the prompt the app used before chains existed.
-- **Look, then roast** (0%): the first call writes plain notes on the photo, and the second gets the photo and the notes and writes the reviews.
+- **One pass** (100% to start): one call, photo in, every critic's review out. It renders exactly the prompt the app used before chains existed.
+- **Look, then roast** (inactive): the first call writes plain notes on the photo, and the second gets the photo and the notes and writes the reviews.
+- **Identify, then roast** and **Identify, joke, then roast** (inactive): the first call identifies what's in the photo; the app's own wording comes from prompt pieces, so the steps stay short.
 
 Each step names a model from `llm_models`. Its prompts are templates with `{{topic}}`, `{{critics}}`, `{{note}}`, `{{previous}}` (the step before's answer), `{{terms}}`, `{{examples}}`, `{{roast_max}}`, `{{tip_max}}` and `{{rating_max}}`. Terms and example reviews for the photo's topic (top 30 and top 5 by priority) go into the prompt when there are any.
 
+A step can also pull in a **prompt piece** from `prompt_pieces` as `{{prompt_<name>}}`, such as `{{prompt_reviews}}`. `{{prompt_topic}}` is the piece named for the photo's topic (`prompt_food` for Food), or nothing when there isn't one. Pieces are written out first, then the placeholders are filled; a piece can't use another piece. A chain that uses a piece that doesn't exist can't run.
+
 - A step whose model is busy, can't be found, rejects the request as invalid (HTTP 400), or belongs to a provider other than `google` is tried once more on `gemini-flash-lite-latest`. A safety refusal or an unusable answer is not retried.
 - The whole run gets 48 seconds of model time, shared between the steps still to run, which keeps it inside the route's 60-second limit.
-- If the chain the mix picks can't run, the run uses the **default chain** (`prompt_chains.is_default`, set in the admin area; One pass to start). If that can't run either, it uses the built-in one-pass chain and its log says `config_fallback`.
+- If the chain the mix picks can't run, the next active chain that can run takes over, biggest share first. If none can, the run uses the built-in one-pass chain and its log says `config_fallback`.
 
 Every run writes a `generation_requests` row before the model is called (the daily cap counts these) and one `llm_responses` row per model call, with the prompts sent, the raw answer, the model that answered, the time it took, and the tokens and cost. The admin area reads both.
 
