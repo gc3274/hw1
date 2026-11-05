@@ -20,7 +20,7 @@ const critics: Critic[] = [
   { id: 5, slug: "jaded-new-yorker", name: "Jaded New Yorker", emoji: "🗽", description: "Has seen it all." },
 ];
 
-const ctx: ChainContext = { topic: "food", critics, note: "", terms: [], examples: [] };
+const ctx: ChainContext = { topic: "food", critics, note: "", terms: [], examples: [], pieces: new Map() };
 
 const reviews = JSON.stringify({
   allowed: true,
@@ -74,6 +74,34 @@ const twoStep: Chain = {
 };
 
 describe("runChain", () => {
+  it("writes prompt pieces into what it sends, the topic's piece included", async () => {
+    const pieces = new Map([
+      ["prompt_panel", "Critics:\n{{critics}}"],
+      ["prompt_food", "Judge the plating."],
+    ]);
+    const chain: Chain = {
+      id: 9,
+      slug: "pieces",
+      steps: [{ ...roastStep, systemPrompt: "{{prompt_panel}}\n{{prompt_topic}}", userPrompt: "Roast this.{{note}}" }],
+    };
+    const { opts, calls } = harness([ok(reviews)]);
+    const result = await runChain(chain, { ...ctx, pieces }, opts);
+
+    expect(result.ok).toBe(true);
+    expect(calls[0].system).toBe(
+      "Critics:\n- chef-scorch (Chef Scorch): A burnt-out TV chef.\n- jaded-new-yorker (Jaded New Yorker): Has seen it all.\nJudge the plating.",
+    );
+  });
+
+  it("refuses to start a chain whose piece is missing", async () => {
+    const chain: Chain = { id: 9, slug: "pieces", steps: [{ ...roastStep, systemPrompt: "{{critics}} {{prompt_gone}}" }] };
+    const { opts, calls } = harness([]);
+    const result = await runChain(chain, ctx, opts);
+
+    expect(result).toMatchObject({ ok: false, reason: "failed" });
+    expect(calls).toHaveLength(0);
+  });
+
   it("returns the roasts, the last step's prompt and the model that answered", async () => {
     const { opts, calls, logs } = harness([ok(reviews)]);
     const result = await runChain(DEFAULT_CHAIN, ctx, opts);

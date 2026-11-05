@@ -153,17 +153,32 @@ export type RunOptions = {
   prices?: ReadonlyMap<string, Price>;
 };
 
+// Prompt pieces: named text an admin writes once and any step pulls in as
+// {{prompt_<name>}}, so the app's own wording lives in one place and the steps
+// stay short. By name, e.g. "prompt_rules".
+export type PromptPieces = ReadonlyMap<string, string>;
+
 export type ChainContext = {
   topic: Topic;
   critics: Critic[];
   note: string;
   terms: Term[];
   examples: Example[];
+  pieces: PromptPieces;
 };
+
+// {{prompt_topic}} is the piece named for the run's topic (prompt_food for
+// Food), or nothing when there isn't one, so it is never a piece's own name
+export const TOPIC_PIECE = "prompt_topic";
+export const PIECE_PREFIX = "prompt_";
+// Lowercase letters and underscores only, as PLACEHOLDER_RE reads them
+export const PIECE_NAME_RE = /^prompt_[a-z_]{1,40}$/;
 
 const PLACEHOLDER_RE = /\{\{([a-z_]+)\}\}/g;
 const isPlaceholder = (key: string): key is Placeholder =>
   (PLACEHOLDERS as readonly string[]).includes(key);
+export const isPieceName = (key: string) => key.startsWith(PIECE_PREFIX);
+export const topicPieceName = (topic: Topic) => `${PIECE_PREFIX}${topic}`;
 
 const collapse = (s: string) => s.replace(/\s+/g, " ").trim();
 
@@ -193,6 +208,18 @@ export function renderTemplate(template: string, vars: Record<Placeholder, strin
   return template.replace(PLACEHOLDER_RE, (match, key: string) =>
     isPlaceholder(key) ? vars[key] : match,
   );
+}
+
+// The template with every piece written out, ready for renderTemplate. A null
+// topic writes {{prompt_topic}} as nothing. One level only: a {{prompt_...}}
+// inside a piece, or a piece that doesn't exist, stays as it is, and
+// validateChain reports it.
+export function expandPieces(template: string, pieces: PromptPieces, topic: Topic | null): string {
+  return template.replace(PLACEHOLDER_RE, (match, key: string) => {
+    if (key === TOPIC_PIECE) return topic ? (pieces.get(topicPieceName(topic)) ?? "") : "";
+    if (isPieceName(key)) return pieces.get(key) ?? match;
+    return match;
+  });
 }
 
 export function termsBlock(terms: Term[]): string {
@@ -235,8 +262,10 @@ export function buildVars(ctx: ChainContext, previous: string): Record<Placehold
   };
 }
 
-// Everything a chain needs before it can run. Empty when it's fine.
-export function validateChain(chain: Chain): string[] {
+// Everything a chain needs before it can run. Empty when it's fine. Pieces are
+// written out first, so a {{critics}} or {{previous}} inside one counts; the
+// topic piece counts as empty, since it changes from run to run.
+export function validateChain(chain: Chain, pieces: PromptPieces = new Map()): string[] {
   const problems: string[] = [];
   const { steps } = chain;
   if (steps.length === 0) return ["The chain has no steps."];
@@ -253,18 +282,41 @@ export function validateChain(chain: Chain): string[] {
       problems.push(`${label} must write plain text for the next step.`);
     }
 
-    const used = [...placeholdersIn(step.systemPrompt), ...placeholdersIn(step.userPrompt)];
-    for (const key of new Set(used)) {
-      if (!isPlaceholder(key)) problems.push(`${label} uses an unknown placeholder {{${key}}}.`);
+    const own = new Set([...placeholdersIn(step.systemPrompt), ...placeholdersIn(step.userPrompt)]);
+    const used = new Set([
+      ...placeholdersIn(expandPieces(step.systemPrompt, pieces, null)),
+      ...placeholdersIn(expandPieces(step.userPrompt, pieces, null)),
+    ]);
+    for (const key of own) {
+      if (isPieceName(key) && key !== TOPIC_PIECE && !pieces.has(key)) {
+        problems.push(`${label} uses {{${key}}}, but there's no prompt piece by that name.`);
+      }
     }
-    if (i === 0 && used.includes("previous")) {
+    for (const key of used) {
+      if (isPieceName(key)) {
+        // Still there after writing the pieces out: one came from inside a piece
+        if (!own.has(key)) problems.push(`A prompt piece in ${label} uses {{${key}}}, but pieces can't use other pieces.`);
+      } else if (!isPlaceholder(key)) {
+        problems.push(`${label} uses an unknown placeholder {{${key}}}.`);
+      }
+    }
+    if (i === 0 && used.has("previous")) {
       problems.push(`${label} uses {{previous}}, but no step runs before it.`);
     }
-    if (step.outputType === "roast_json" && !used.includes("critics")) {
+    if (step.outputType === "roast_json" && !used.has("critics")) {
       problems.push(`${label} writes the roasts but never lists the critics ({{critics}}).`);
     }
   });
   return problems;
+}
+
+// Who covers for a picked chain that can't run: the other active chains (a
+// share above 0), biggest share first, ties by id
+export function fallbackOrder(mix: MixEntry[], tried: number | null): number[] {
+  return mix
+    .filter((m) => Number.isInteger(m.weight) && m.weight > 0 && m.chainId !== tried)
+    .sort((a, b) => b.weight - a.weight || a.chainId - b.chainId)
+    .map((m) => m.chainId);
 }
 
 // Weights are relative shares. Null when no chain has a weight above 0.
@@ -472,7 +524,7 @@ function judge(outcome: CallOutcome, step: ChainStep, critics: Critic[]): Attemp
 // FALLBACK_MODEL once when its own model is busy, missing, refuses the request
 // or isn't callable.
 export async function runChain(chain: Chain, ctx: ChainContext, opts: RunOptions): Promise<ChainResult> {
-  const problems = validateChain(chain);
+  const problems = validateChain(chain, ctx.pieces);
   if (problems.length > 0) {
     return { ok: false, reason: "failed", error: clipText(`Invalid chain: ${problems.join(" ")}`) };
   }
@@ -483,8 +535,8 @@ export async function runChain(chain: Chain, ctx: ChainContext, opts: RunOptions
 
   for (const [i, step] of chain.steps.entries()) {
     const vars = buildVars(ctx, previous);
-    const system = renderTemplate(step.systemPrompt, vars);
-    const user = renderTemplate(step.userPrompt, vars);
+    const system = renderTemplate(expandPieces(step.systemPrompt, ctx.pieces, ctx.topic), vars);
+    const user = renderTemplate(expandPieces(step.userPrompt, ctx.pieces, ctx.topic), vars);
     const stepsLeft = chain.steps.length - i;
     const failed = (a: Extract<Attempt, { ok: false }>): ChainResult => ({
       ok: false,

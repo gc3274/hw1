@@ -5,6 +5,8 @@ import {
   clipText,
   costUsd,
   examplesBlock,
+  expandPieces,
+  fallbackOrder,
   pickChain,
   placeholdersIn,
   renderTemplate,
@@ -29,6 +31,7 @@ const ctx = (extra: Partial<ChainContext> = {}): ChainContext => ({
   note: "",
   terms: [],
   examples: [],
+  pieces: new Map(),
   ...extra,
 });
 
@@ -190,6 +193,91 @@ describe("validateChain", () => {
   it("caps chains at 10 steps", () => {
     const steps = Array.from({ length: 11 }, (_, i) => (i === 10 ? roast(11) : text({ order: i + 1 })));
     expect(validateChain(chainOf(...steps))).toContain("The chain has more than 10 steps.");
+  });
+});
+
+describe("expandPieces", () => {
+  const pieces = new Map([
+    ["prompt_rules", "Be kind. {{critics}}"],
+    ["prompt_food", "Judge the plating."],
+    ["prompt_nested", "Also {{prompt_rules}}"],
+  ]);
+
+  it("writes a named piece out and leaves the other placeholders for renderTemplate", () => {
+    expect(expandPieces("Roast it. {{prompt_rules}} {{note}}", pieces, "food")).toBe("Roast it. Be kind. {{critics}} {{note}}");
+  });
+
+  it("fills {{prompt_topic}} with the piece for the run's topic, or nothing", () => {
+    expect(expandPieces("A{{prompt_topic}}B", pieces, "food")).toBe("AJudge the plating.B");
+    expect(expandPieces("A{{prompt_topic}}B", pieces, "art")).toBe("AB");
+    expect(expandPieces("A{{prompt_topic}}B", pieces, null)).toBe("AB");
+  });
+
+  it("leaves a missing piece, and a piece inside a piece, as they are", () => {
+    expect(expandPieces("{{prompt_gone}}", pieces, "food")).toBe("{{prompt_gone}}");
+    expect(expandPieces("{{prompt_nested}}", pieces, "food")).toBe("Also {{prompt_rules}}");
+  });
+
+  it("keeps $ patterns in a piece literal", () => {
+    expect(expandPieces("{{prompt_cash}}", new Map([["prompt_cash", "$& $1"]]), "food")).toBe("$& $1");
+  });
+});
+
+describe("validateChain with prompt pieces", () => {
+  const roastWith = (systemPrompt: string, pieces: Map<string, string>) =>
+    validateChain(chainOf(step({ systemPrompt, userPrompt: "Roast this.{{note}}" })), pieces);
+
+  it("counts what a piece brings in, such as the critics", () => {
+    expect(roastWith("Roast it. {{prompt_panel}}", new Map([["prompt_panel", "Critics: {{critics}}"]]))).toEqual([]);
+  });
+
+  it("names a piece that doesn't exist", () => {
+    expect(roastWith("{{critics}} {{prompt_gone}}", new Map())).toEqual([
+      "Step 1 uses {{prompt_gone}}, but there's no prompt piece by that name.",
+    ]);
+  });
+
+  it("refuses a piece inside a piece, and an unknown placeholder inside one", () => {
+    const pieces = new Map([
+      ["prompt_panel", "{{critics}} {{prompt_rules}} {{mood}}"],
+      ["prompt_rules", "Be kind."],
+    ]);
+    expect(roastWith("{{prompt_panel}}", pieces)).toEqual([
+      "A prompt piece in Step 1 uses {{prompt_rules}}, but pieces can't use other pieces.",
+      "Step 1 uses an unknown placeholder {{mood}}.",
+    ]);
+  });
+
+  it("catches {{previous}} that a piece brings into step 1", () => {
+    const pieces = new Map([["prompt_more", "Earlier: {{previous}}"]]);
+    expect(roastWith("{{critics}} {{prompt_more}}", pieces)).toEqual([
+      "Step 1 uses {{previous}}, but no step runs before it.",
+    ]);
+  });
+
+  it("accepts {{prompt_topic}} even when no topic has a piece, and doesn't count it", () => {
+    expect(roastWith("{{critics}} {{prompt_topic}}", new Map())).toEqual([]);
+    expect(roastWith("{{prompt_topic}}", new Map([["prompt_food", "{{critics}}"]]))).toEqual([
+      "Step 1 writes the roasts but never lists the critics ({{critics}}).",
+    ]);
+  });
+});
+
+describe("fallbackOrder", () => {
+  it("lists the other active chains, biggest share first, then by id", () => {
+    const mix = [
+      { chainId: 1, weight: 20 },
+      { chainId: 2, weight: 50 },
+      { chainId: 3, weight: 20 },
+      { chainId: 4, weight: 0 },
+      { chainId: 5, weight: 10 },
+    ];
+    expect(fallbackOrder(mix, 2)).toEqual([1, 3, 5]);
+    expect(fallbackOrder(mix, null)).toEqual([2, 1, 3, 5]);
+  });
+
+  it("is empty when no other chain is active", () => {
+    expect(fallbackOrder([{ chainId: 1, weight: 100 }, { chainId: 2, weight: 0 }], 1)).toEqual([]);
   });
 });
 

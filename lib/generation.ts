@@ -6,6 +6,7 @@ import {
   EXAMPLES_MAX,
   TERMS_MAX,
   clipText,
+  fallbackOrder,
   pickChain,
   responseRow,
   toChain,
@@ -13,7 +14,9 @@ import {
   type Chain,
   type ChainRow,
   type Example,
+  type MixEntry,
   type Price,
+  type PromptPieces,
   type ResponseLog,
   type Term,
 } from "@/lib/chains";
@@ -42,6 +45,8 @@ export type ChainConfig = {
   examples: Example[];
   // By model id; models without a price are left out, so their calls have no cost
   prices: Map<string, Price>;
+  // The prompt pieces the chain's steps pull in, by name
+  pieces: PromptPieces;
   // False when the prices couldn't be read, so a run under a budget can refuse
   pricesRead: boolean;
   // Anything that went wrong picking the chain, for the request's log
@@ -181,49 +186,46 @@ export async function postingStatus(userId: string): Promise<{
 
 type ChainRead = { chain: Chain; problem: null } | { chain: null; problem: string };
 
-async function readChain(db: Db, by: { id: number } | "default"): Promise<ChainRead> {
-  const query = db.from("prompt_chains").select(CHAIN_SELECT);
-  const { data, error } = await (by === "default" ? query.eq("is_default", true) : query.eq("id", by.id)).maybeSingle<ChainRow>();
-  const name = by === "default" ? "the default chain" : `chain ${by.id}`;
-  if (error) return { chain: null, problem: `reading ${name} failed: ${error.message}` };
-  if (!data) return { chain: null, problem: `${name} not found` };
+async function readChain(db: Db, id: number, pieces: PromptPieces): Promise<ChainRead> {
+  const { data, error } = await db.from("prompt_chains").select(CHAIN_SELECT).eq("id", id).maybeSingle<ChainRow>();
+  if (error) return { chain: null, problem: `reading chain ${id} failed: ${error.message}` };
+  if (!data) return { chain: null, problem: `chain ${id} not found` };
 
   const chain = toChain(data);
   if (!chain) return { chain: null, problem: `${data.slug} has a step without a usable model` };
-  const problems = validateChain(chain);
+  const problems = validateChain(chain, pieces);
   if (problems.length > 0) return { chain: null, problem: `${data.slug}: ${problems.join(" ")}` };
   return { chain, problem: null };
 }
 
-async function pickConfiguredChain(db: Db): Promise<{ chain: Chain | null; problems: string[] }> {
+// The mix picks an active chain (a share above 0). One that can't run is
+// covered by the other active chains, biggest share first.
+async function pickConfiguredChain(db: Db, pieces: PromptPieces): Promise<{ chain: Chain | null; problems: string[] }> {
   const problems: string[] = [];
-  const { data: mix, error } = await db.from("prompt_chain_mix").select("prompt_chain_id, weight");
-  let tried: number | null = null;
+  const { data, error } = await db.from("prompt_chain_mix").select("prompt_chain_id, weight");
+  if (error) return { chain: null, problems: [`reading the mix failed: ${error.message}`] };
 
-  if (error) {
-    problems.push(`reading the mix failed: ${error.message}`);
-  } else {
-    tried = pickChain(
-      ((mix ?? []) as { prompt_chain_id: number; weight: number }[]).map((m) => ({
-        chainId: m.prompt_chain_id,
-        weight: m.weight,
-      })),
-      Math.random(),
-    );
-    if (tried === null) {
-      problems.push("no chain has a weight above 0");
-    } else {
-      const picked = await readChain(db, { id: tried });
-      if (picked.chain) return { chain: picked.chain, problems };
-      problems.push(picked.problem);
-    }
+  const mix: MixEntry[] = ((data ?? []) as { prompt_chain_id: number; weight: number }[]).map((m) => ({
+    chainId: m.prompt_chain_id,
+    weight: m.weight,
+  }));
+  const tried = pickChain(mix, Math.random());
+  if (tried === null) return { chain: null, problems: ["no chain is active"] };
+
+  for (const id of [tried, ...fallbackOrder(mix, tried)]) {
+    const read = await readChain(db, id, pieces);
+    if (read.chain) return { chain: read.chain, problems };
+    problems.push(read.problem);
   }
-
-  // The default chain the admin picked, unless it was the one that just failed
-  const fallback = await readChain(db, "default");
-  if (fallback.chain && fallback.chain.id !== tried) return { chain: fallback.chain, problems };
-  if (!fallback.chain) problems.push(fallback.problem);
   return { chain: null, problems };
+}
+
+// Every prompt piece, by name. Empty when the read fails, so a chain that uses
+// one can't run and the run falls back; the problem goes to the request's log.
+async function readPieces(db: Db): Promise<{ pieces: PromptPieces; problem: string | null }> {
+  const { data, error } = await db.from("prompt_pieces").select("name, body");
+  if (error) return { pieces: new Map(), problem: `reading prompt pieces failed: ${error.message}` };
+  return { pieces: new Map(((data ?? []) as { name: string; body: string }[]).map((p) => [p.name, p.body])), problem: null };
 }
 
 type PriceRow = {
@@ -258,14 +260,19 @@ export async function loadChainConfig(topic: Topic): Promise<ChainConfig> {
       examples: [],
       prices: new Map(),
       pricesRead: false,
+      pieces: new Map(),
       problem: clipText(`config_fallback: ${message(err)}`),
     };
   }
 
   const problems: string[] = [];
   let chain: Chain;
+  let pieces: PromptPieces = new Map();
   try {
-    const picked = await pickConfiguredChain(db);
+    const read = await readPieces(db);
+    pieces = read.pieces;
+    if (read.problem) problems.push(read.problem);
+    const picked = await pickConfiguredChain(db, pieces);
     problems.push(...picked.problems);
     if (picked.chain) {
       chain = picked.chain;
@@ -338,6 +345,7 @@ export async function loadChainConfig(topic: Topic): Promise<ChainConfig> {
     examples,
     prices,
     pricesRead: pricesRead !== null && !pricesRead.error,
+    pieces,
     problem: unique.length > 0 ? clipText(unique.join("; ")) : null,
   };
 }

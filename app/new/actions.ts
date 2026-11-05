@@ -172,7 +172,7 @@ async function roastUpload(
 
   const result = await generateRoasts({
     chain: config.chain,
-    context: { topic, critics, note: context, terms: config.terms, examples: config.examples },
+    context: { topic, critics, note: context, terms: config.terms, examples: config.examples, pieces: config.pieces },
     image,
     deadline: startedAt + RUN_BUDGET_MS,
     onResponse: (log) => logResponse(requestId, log),
