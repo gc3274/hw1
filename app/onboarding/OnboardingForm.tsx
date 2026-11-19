@@ -2,7 +2,6 @@
 
 import { useActionState, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { completeOnboarding } from "@/app/onboarding/actions";
-import BioField from "@/components/BioField";
 import { TextField } from "@/components/Field";
 import SubmitButton from "@/components/SubmitButton";
 import { NAME_MAX, initialFormState, type ProfileValues } from "@/lib/profile";
@@ -10,16 +9,14 @@ import { NAME_MAX, initialFormState, type ProfileValues } from "@/lib/profile";
 type OnboardingFormProps = {
   firstName: string;
   lastName: string;
-  bio: string;
 };
 
-export default function OnboardingForm({ firstName, lastName, bio }: OnboardingFormProps) {
+export default function OnboardingForm({ firstName, lastName }: OnboardingFormProps) {
   const [state, formAction] = useActionState(completeOnboarding, initialFormState);
   // Controlled so React doesn't wipe what was typed when the server sends back errors
   const [values, setValues] = useState<ProfileValues>({
     first_name: firstName,
     last_name: lastName,
-    bio,
   });
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -29,7 +26,7 @@ export default function OnboardingForm({ firstName, lastName, bio }: OnboardingF
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [state]);
 
-  function update(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
+  function update(event: ChangeEvent<HTMLInputElement>) {
     const { name, value } = event.target;
     setValues((prev) => ({ ...prev, [name]: value }));
   }
@@ -60,8 +57,6 @@ export default function OnboardingForm({ firstName, lastName, bio }: OnboardingF
           error={state.errors?.last_name}
         />
       </div>
-
-      <BioField value={values.bio} onChange={update} error={state.errors?.bio} />
 
       <div>
         <SubmitButton className="w-full" pendingText="Saving…">

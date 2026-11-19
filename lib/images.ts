@@ -12,6 +12,17 @@ import type { Critic, CriticTag, Topic } from "@/lib/roasts";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
+// Best effort, after the images row is gone: storage only lets the owner
+// delete a file once no row points at it
+export async function removeImageFile(supabase: Supabase, path: string) {
+  try {
+    const { error } = await supabase.storage.from(IMAGE_BUCKET).remove([path]);
+    if (error) console.warn("Image file cleanup failed:", error.message);
+  } catch (err) {
+    console.warn("Image file cleanup failed:", err instanceof Error ? err.message : err);
+  }
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TOP_WINDOW_MS = 7 * DAY_MS;
 

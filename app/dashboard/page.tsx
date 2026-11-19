@@ -8,8 +8,9 @@ import StatNumber from "@/components/fx/StatNumber";
 import PageTransition from "@/components/PageTransition";
 import PhotoMorph from "@/components/PhotoMorph";
 import { button, card, focusRing } from "@/components/ui";
-import { requireCompleteProfile, type Profile } from "@/lib/dal";
+import { requireCompleteProfile } from "@/lib/dal";
 import { getMyImages, type MyImage } from "@/lib/images";
+import DeletePostButton from "./DeletePostButton";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -29,9 +30,15 @@ export default async function DashboardPage() {
   return (
     <PageTransition>
       <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:p-8">
-        <div className="flex items-center gap-4">
-          <Avatar src={profile.avatarUrl} name={profile.displayName} size={64} />
-          <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-4">
+          <Link
+            href="/profile"
+            aria-label="Edit profile"
+            className={`shrink-0 rounded-full transition-opacity hover:opacity-80 motion-reduce:transition-none ${focusRing}`}
+          >
+            <Avatar src={profile.avatarUrl} name={profile.displayName} size={64} />
+          </Link>
+          <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-lime">Members area</p>
             <BlurText
               as="h1"
@@ -40,6 +47,9 @@ export default async function DashboardPage() {
               className="font-display text-3xl font-bold tracking-tight wrap-anywhere"
             />
           </div>
+          <Link href="/profile" className={button("ghost", "sm")}>
+            Edit profile
+          </Link>
         </div>
 
         <dl className="mt-8 grid grid-cols-3 gap-3">
@@ -56,8 +66,6 @@ export default async function DashboardPage() {
             </div>
           ))}
         </dl>
-
-        <BioCard bio={profile.bio} />
 
         <section aria-labelledby="photos-heading" className="mt-10">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -89,8 +97,9 @@ export default async function DashboardPage() {
           ) : (
             <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
               {photos.map((photo) => (
-                <li key={photo.id}>
+                <li key={photo.id} className="group relative">
                   <PhotoTile photo={photo} />
+                  <DeletePostButton imageId={photo.id} />
                 </li>
               ))}
             </ul>
@@ -98,46 +107,6 @@ export default async function DashboardPage() {
         </section>
       </main>
     </PageTransition>
-  );
-}
-
-function BioCard({ bio }: { bio: Profile["bio"] }) {
-  if (bio) {
-    return (
-      <section aria-labelledby="about-heading" className={`${card} mt-6 p-4`}>
-        <div className="flex items-center justify-between gap-4">
-          <h2
-            id="about-heading"
-            className="text-sm font-semibold tracking-wide text-muted uppercase"
-          >
-            About you
-          </h2>
-          <Link href="/profile#bio" className={button("ghost", "sm")}>
-            Edit bio
-          </Link>
-        </div>
-        <p className="mt-2 break-words whitespace-pre-line">{bio}</p>
-      </section>
-    );
-  }
-
-  return (
-    <section
-      aria-labelledby="bio-prompt-heading"
-      className="mt-6 flex flex-col gap-3 rounded-lg border border-dashed border-line p-4 sm:flex-row sm:items-center sm:justify-between"
-    >
-      <div>
-        <h2 id="bio-prompt-heading" className="font-semibold">
-          Add a short bio
-        </h2>
-        <p className="mt-1 text-sm text-muted">
-          Ex: your major, your dorm, or the dish you’re proudest of. It will show up right here.
-        </p>
-      </div>
-      <Link href="/profile#bio" className={button("secondary", "sm")}>
-        Add a bio
-      </Link>
-    </section>
   );
 }
 

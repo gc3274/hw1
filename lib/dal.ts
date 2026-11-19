@@ -15,7 +15,6 @@ type ProfileRow = {
   email: string | null;
   first_name: string | null;
   last_name: string | null;
-  bio: string | null;
   avatar_path: string | null;
 };
 
@@ -24,7 +23,6 @@ export type Profile = {
   email: string | null;
   firstName: string | null;
   lastName: string | null;
-  bio: string | null;
   avatarPath: string | null;
   avatarUrl: string | null;
   displayName: string;
@@ -47,7 +45,7 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, email, first_name, last_name, bio, avatar_path")
+    .select("id, email, first_name, last_name, avatar_path")
     .eq("id", user.id)
     .maybeSingle<ProfileRow>();
   if (error) throw new Error(`Could not load profile: ${error.message}`);
@@ -61,7 +59,6 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
     email: user.email ?? data?.email ?? null,
     firstName: data?.first_name ?? null,
     lastName: data?.last_name ?? null,
-    bio: data?.bio ?? null,
     avatarPath: data?.avatar_path ?? null,
     avatarUrl: uploadedUrl ?? providerAvatarUrl(user.user_metadata),
     displayName: displayName(data?.first_name, data?.last_name, user.email),

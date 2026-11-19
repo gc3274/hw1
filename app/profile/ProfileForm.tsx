@@ -2,7 +2,6 @@
 
 import { useActionState, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { updateProfile } from "@/app/profile/actions";
-import BioField from "@/components/BioField";
 import { TextField } from "@/components/Field";
 import SubmitButton from "@/components/SubmitButton";
 import { NAME_MAX, initialFormState, type FormState, type ProfileValues } from "@/lib/profile";
@@ -10,16 +9,14 @@ import { NAME_MAX, initialFormState, type FormState, type ProfileValues } from "
 type ProfileFormProps = {
   firstName: string;
   lastName: string;
-  bio: string;
 };
 
-export default function ProfileForm({ firstName, lastName, bio }: ProfileFormProps) {
+export default function ProfileForm({ firstName, lastName }: ProfileFormProps) {
   const [state, formAction] = useActionState(updateProfile, initialFormState);
   // Controlled so React doesn't reset the fields after each submit
   const [values, setValues] = useState<ProfileValues>({
     first_name: firstName,
     last_name: lastName,
-    bio,
   });
   // The result the user has typed over since; its message ("Profile saved.") is stale now
   const [editedAfter, setEditedAfter] = useState<FormState | null>(null);
@@ -30,7 +27,7 @@ export default function ProfileForm({ firstName, lastName, bio }: ProfileFormPro
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [state]);
 
-  function update(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
+  function update(event: ChangeEvent<HTMLInputElement>) {
     const { name, value } = event.target;
     setValues((prev) => ({ ...prev, [name]: value }));
     setEditedAfter(state);
@@ -62,8 +59,6 @@ export default function ProfileForm({ firstName, lastName, bio }: ProfileFormPro
           error={state.errors?.last_name}
         />
       </div>
-
-      <BioField value={values.bio} onChange={update} error={state.errors?.bio} />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <SubmitButton pendingText="Saving…">Save changes</SubmitButton>

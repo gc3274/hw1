@@ -3,7 +3,6 @@ import type { User } from "@supabase/supabase-js";
 // Shared by server actions and client forms so the limits stay in sync
 // with the check constraints in the profiles migration.
 export const NAME_MAX = 50;
-export const BIO_MAX = 160;
 
 export const AVATAR_BUCKET = "avatars";
 export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
@@ -35,7 +34,7 @@ export function isProfileComplete(
 }
 
 // Form input names match the profiles column names
-export type ProfileField = "first_name" | "last_name" | "bio";
+export type ProfileField = "first_name" | "last_name";
 export type ProfileValues = Record<ProfileField, string>;
 export type FieldErrors = Partial<Record<ProfileField, string>>;
 
@@ -60,7 +59,6 @@ export function parseProfileForm(
   const values: ProfileValues = {
     first_name: readText(fd, "first_name", true),
     last_name: readText(fd, "last_name", true),
-    bio: readText(fd, "bio", false),
   };
 
   const errors: FieldErrors = {};
@@ -71,8 +69,6 @@ export function parseProfileForm(
   if (!values.last_name) errors.last_name = "Last name is required.";
   else if (values.last_name.length > NAME_MAX)
     errors.last_name = `Keep it to ${NAME_MAX} characters or fewer.`;
-
-  if (values.bio.length > BIO_MAX) errors.bio = `Bio can be at most ${BIO_MAX} characters.`;
 
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, values };
 }

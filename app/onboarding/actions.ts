@@ -16,7 +16,7 @@ export async function completeOnboarding(
   if (!parsed.ok) {
     return { ok: false, message: "Please fix the highlighted fields.", errors: parsed.errors };
   }
-  const { first_name, last_name, bio } = parsed.values;
+  const { first_name, last_name } = parsed.values;
 
   // Upsert so a missing profiles row gets recreated instead of failing
   const supabase = await createClient();
@@ -26,7 +26,6 @@ export async function completeOnboarding(
       email: user.email ?? null,
       first_name,
       last_name,
-      bio: bio || null,
     },
     { onConflict: "id" },
   );

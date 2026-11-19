@@ -89,7 +89,6 @@ async function AccountNav() {
             FEED,
             { href: "/new", label: "Get roasted" },
             { href: "/dashboard", label: "Dashboard" },
-            { href: "/profile", label: "Profile" },
           ]}
         />
       ) : (
@@ -100,10 +99,18 @@ async function AccountNav() {
         />
       )}
       <div className="flex min-w-0 items-center gap-3">
-        <Avatar src={profile.avatarUrl} name={profile.displayName} size={32} />
-        <span className="hidden max-w-40 truncate text-sm font-medium sm:inline">
-          {profile.firstName || profile.displayName}
-        </span>
+        {/* Edit profile lives behind the avatar instead of its own nav item */}
+        <Link
+          href={profile.isComplete ? "/profile" : "/onboarding"}
+          aria-label="Edit profile"
+          title="Edit profile"
+          className={`flex min-w-0 items-center gap-3 rounded-full transition-opacity hover:opacity-80 motion-reduce:transition-none ${focusRing}`}
+        >
+          <Avatar src={profile.avatarUrl} name={profile.displayName} size={32} />
+          <span className="hidden max-w-40 truncate text-sm font-medium sm:inline">
+            {profile.firstName || profile.displayName}
+          </span>
+        </Link>
         <SignOutForm />
       </div>
     </>

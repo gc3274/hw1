@@ -7,7 +7,7 @@ import AvatarUploader from "./AvatarUploader";
 import ProfileForm from "./ProfileForm";
 
 export const metadata: Metadata = {
-  title: "Your profile",
+  title: "Edit profile",
 };
 
 export default async function ProfilePage() {
@@ -23,7 +23,7 @@ export default async function ProfilePage() {
         >
           <span aria-hidden="true">←</span> Back to dashboard
         </Link>
-        <h1 className="font-display text-3xl font-bold tracking-tight">Your profile</h1>
+        <h1 className="font-display text-3xl font-bold tracking-tight">Edit profile</h1>
         {email && (
           <p className="mt-1 text-sm break-words text-muted">
             Signed in with Google as {email}
@@ -49,7 +49,6 @@ export default async function ProfilePage() {
           <ProfileForm
             firstName={profile.firstName ?? ""}
             lastName={profile.lastName ?? ""}
-            bio={profile.bio ?? ""}
           />
         </section>
 

@@ -14,7 +14,7 @@ import {
   startRequest,
   type RequestStatus,
 } from "@/lib/generation";
-import { getCritics } from "@/lib/images";
+import { getCritics, removeImageFile } from "@/lib/images";
 import { IMAGE_BUCKET, IMAGE_MAX_BYTES, isOwnImagePath, readContext } from "@/lib/captions";
 import { checkLimits, LIMIT_DETAIL, limitMessage } from "@/lib/limits";
 import { parseTopic, type Topic } from "@/lib/roasts";
@@ -67,12 +67,7 @@ async function discard(supabase: Supabase, path: string, imageId: string | null)
       console.warn("Image row cleanup failed:", err instanceof Error ? err.message : err);
     }
   }
-  try {
-    const { error } = await supabase.storage.from(IMAGE_BUCKET).remove([path]);
-    if (error) console.warn("Image file cleanup failed:", error.message);
-  } catch (err) {
-    console.warn("Image file cleanup failed:", err instanceof Error ? err.message : err);
-  }
+  await removeImageFile(supabase, path);
 }
 
 // Everything after the upload check

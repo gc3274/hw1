@@ -19,7 +19,7 @@ export default function PrivacyPage() {
         <section className="space-y-2">
           <h2 className="text-xl font-semibold">What we store</h2>
           <ul className="list-disc space-y-1 pl-6">
-            <li>Your email address and the first name, last name, and bio you enter.</li>
+            <li>Your email address and the first and last name you enter.</li>
             <li>A profile photo, if you upload one.</li>
             <li>
               The photos you post for roasting, the topic you file them under, and any note you add.

@@ -17,12 +17,12 @@ export async function updateProfile(_prev: FormState, formData: FormData): Promi
   if (!parsed.ok) {
     return { ok: false, message: "Please fix the highlighted fields.", errors: parsed.errors };
   }
-  const { first_name, last_name, bio } = parsed.values;
+  const { first_name, last_name } = parsed.values;
 
   const supabase = await createClient();
   const { error } = await supabase
     .from("profiles")
-    .upsert({ id: user.id, first_name, last_name, bio: bio || null }, { onConflict: "id" });
+    .upsert({ id: user.id, first_name, last_name }, { onConflict: "id" });
 
   if (error) {
     console.error("Profile save failed:", error.message);

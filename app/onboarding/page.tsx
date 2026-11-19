@@ -47,7 +47,7 @@ export default async function OnboardingPage() {
             Tell us what to call you. We filled in what Google shared, so change anything you
             like.
           </p>
-          <OnboardingForm firstName={firstName} lastName={lastName} bio={profile?.bio ?? ""} />
+          <OnboardingForm firstName={firstName} lastName={lastName} />
         </div>
       </main>
     </PageTransition>
