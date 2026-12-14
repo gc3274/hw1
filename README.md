@@ -44,8 +44,8 @@ The general panel judges every topic: 🗽 Jaded New Yorker, 📱 Chronically On
 | `/onboarding` | Add your name | Signed in |
 | `/new` | Upload a photo for roasting (`maxDuration = 60`) | Signed in, profile complete |
 | `/images/[id]` | Owner: private review of the panel. Everyone else: the posted roasts | Owner, or anyone once a roast is posted |
-| `/dashboard` | Your posts, roasts posted and crowd score | Signed in, profile complete |
-| `/profile` | Name, bio (`#bio`) and avatar | Signed in, profile complete |
+| `/dashboard` | Your posts, roasts posted and crowd score. A red X on each card deletes that post with its roasts and votes | Signed in, profile complete |
+| `/profile` | Edit profile: name and avatar. Opened from the avatar in the header or "Edit profile" on the dashboard | Signed in, profile complete |
 | `/privacy` | What is stored and who can see it | Everyone |
 | `/stats` | Football stats from HW1. Still a route, but nothing links to it | Everyone |
 
@@ -81,6 +81,7 @@ Run the migrations in `supabase/migrations/` in this order. Paste each whole fil
 5. `20261028120000_prompt_chains_and_observability.sql`: LLM providers and models, prompt chains with their steps and mix, terms, example reviews, `generation_requests`, `llm_responses`, the sign-up lists and the hook that checks them. Its seeds only run the first time. Run it before deploying the code that uses it, then once more after: the copy of `generation_attempts` picks up the runs the old deploy logged in between
 6. `20261104120000_editable_chains_limits_costs.sql`: a deferrable step order and the functions that edit chains, `generation_settings` (the limits), model prices, and tokens and cost on `llm_responses`. Its `prompt_chains.is_default` column is no longer read. Run it before deploying the code that uses it
 7. `20261106120000_prompt_pieces_active_chains.sql`: `prompt_pieces`, seeded with the app's own prompt wording, and two inactive chains that start by identifying the photo. Run it before deploying the code that uses it
+8. `20261119120000_delete_own_posts.sql`: lets an owner delete any of their own posts. The `images_delete_own` policy used to match only photos with no captions. Until it runs, the dashboard's delete button answers "Couldn't delete that post."; older deploys keep working either way
 
 Each file can be re-run on its own, but re-running an older file resets grants that a later file added. **After re-running any file, re-run every later file, in order.** The two cases that bite:
 

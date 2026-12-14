@@ -16,7 +16,7 @@ Each feature goes through a short design pass before it's built: what it does, o
 | Feature | Notes |
 |---|---|
 | Next.js app + Vercel deploys | Every push to `main` deploys |
-| Google sign-in, profiles, onboarding, dashboard | Protected routes, avatar upload, bio |
+| Google sign-in, profiles, onboarding, dashboard | Protected routes, avatar upload |
 | Roast as the whole app | Pick a topic (Food, Art, Room, Fit, Anything) and a photo; the topic's expert critic plus three general critics each write a roast with a score out of 10 and one real tip |
 | Private-until-posted roasts, up/down votes | Owners choose which roasts go public; row-level security on every table |
 | Feed with Top this week / New and topic chips | The feed is the home page (`/`) |
@@ -30,6 +30,7 @@ Each feature goes through a short design pass before it's built: what it does, o
 | Editable chains, limits and costs | The admin area edited prompt chains and their steps and picked the default chain (replaced by active chains, below); posts per day, the wait between posts and a daily budget are editable; every model call logs its tokens and cost |
 | Prompt chain tool | A third app (`gc3274/prompt-chains`) on the same database and sign-in: create chains (blank or as a copy), edit and reorder steps, run a chain on a photo and read every step's answer, see what each chain made, and a light/dark/system theme |
 | Prompt pieces and active chains | Chains are active (a share of the mix) or inactive instead of one default, and the next active chain covers for one that can't run; the app's prompt wording lives in reusable prompt pieces (`{{prompt_reviews}}`, `{{prompt_topic}}`), and new chains start by identifying the photo; chain editing lives only in the tool |
+| Delete your own posts and a simpler profile | A red X on each dashboard card deletes the post with its roasts and votes, after a confirmation; the bio is gone; profile editing sits behind the avatar and an "Edit profile" button on the dashboard instead of its own nav item |
 
 The football stats page from HW1 still works at `/stats`, but nothing links to it.
 
